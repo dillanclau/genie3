@@ -10,6 +10,7 @@ import glob
 import json
 import shutil
 import logging
+import tempfile
 import sys
 import time
 from tqdm import tqdm
@@ -100,7 +101,7 @@ class Runner:
 
     def sanitize(self, rootdir, verbose):
         """
-        Sanitize PDB files in-place by normalizing chain IDs, residue indices,
+        Write private evaluation PDBs with normalized chain IDs, residue indices,
         occupancy, and B-factors.
 
         Args:
@@ -122,6 +123,8 @@ class Runner:
         ###   Process   ###
         ###################
 
+        reference_dir = os.path.join(rootdir, 'evaluation_pdbs')
+        os.makedirs(reference_dir, exist_ok=True)
         for pdb_filepath in tqdm(
             glob.glob(os.path.join(pdbs_dir, '*.pdb')),
             desc='Sanitizing', disable=not verbose
@@ -168,8 +171,9 @@ class Runner:
                     lines.append(line.rstrip())
 
             # Save sanitized PDB
-            with open(pdb_filepath, 'w') as file:
+            with tempfile.NamedTemporaryFile(mode='w', dir=reference_dir, delete=False) as file:
                 file.write('\n'.join(lines) + '\n')
+            os.replace(file.name, os.path.join(reference_dir, os.path.basename(pdb_filepath)))
 
     def split(self, rootdir, n_device, verbose):
         """
@@ -187,6 +191,9 @@ class Runner:
 
         # Validate input directory
         pdbs_dir = os.path.join(rootdir, 'pdbs')
+        reference_dir = os.path.join(rootdir, 'evaluation_pdbs')
+        if os.path.isdir(reference_dir):
+            pdbs_dir = reference_dir
         if not os.path.exists(pdbs_dir):
             logging.error(f'Missing directory for {pdbs_dir}')
             exit(0)
@@ -327,6 +334,7 @@ class Runner:
                     version=version,
                     datadir=params['datadir'],
                     device=device,
+                    bridging=params.get('bridging', False),
                     inverse_fold_mode=params['inverse_fold_mode'],
                     inverse_fold_model_name=params['inverse_fold_model_name'],
                     inverse_fold_num_seq=params['inverse_fold_num_seq'],
@@ -553,7 +561,7 @@ class Runner:
         shutil.rmtree(devices_dir)
         return profile
 
-    def reduce(self, version, rootdir, verbose, params):
+    def reduce(self, version, rootdir, verbose, params, results_dir=None, bridge_only=False):
         """
         Compile aggregated outputs into metrics/results and optionally novelty search.
 
@@ -571,4 +579,6 @@ class Runner:
             fold_mode=params['fold_mode'],
             calc_novelty=params['calc_novelty'],
         )
-        reducer.reduce(rootdir=rootdir, verbose=verbose)
+        reducer.bridging = params.get('bridging', False)
+        reducer.bridge_only = bridge_only
+        reducer.reduce(rootdir=rootdir, verbose=verbose, results_dir=results_dir)

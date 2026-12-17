@@ -7,6 +7,8 @@ single-sequence, MSA, and template-based folding modes.
 
 import os
 import re
+import shlex
+import sys
 import copy
 import glob
 import json
@@ -23,7 +25,7 @@ from collections import OrderedDict
 from genie3.evaluation.model.fold.base import FoldHandler
 from genie3.evaluation.utils.metric import compute_multimer_ca_rmsd, compute_tmscore
 from genie3.evaluation.utils.msa import make_complex_msa
-from genie3.evaluation.utils.parse import parse_af_filename, parse_fasta, parse_problem_name_from_fasta
+from genie3.evaluation.utils.parse import generation_name, parse_af_filename, parse_fasta, parse_problem_name_from_fasta
 from genie3.evaluation.utils.secondary import assign_secondary_structure
 
 
@@ -36,6 +38,7 @@ class ColabFoldHandler(FoldHandler):
         self,
         *args,
         backend='subprocess',
+        bridging=False,
         num_models=5,
         num_recycles=20,
         jax_preallocate=None,
@@ -53,6 +56,7 @@ class ColabFoldHandler(FoldHandler):
             num_recycles: Number of recycling iterations (default None).
             *args / **kwargs: Forwarded to FoldHandler.__init__.
         """
+        self.bridging = bridging
         self.backend = backend
         self.num_models = num_models
         self.num_recycles = num_recycles
@@ -611,8 +615,7 @@ class ColabFoldHandler(FoldHandler):
             sample_structure_dir = os.path.join(structures_dir, sample_name)
             os.makedirs(sample_structure_dir)
             for filepath in glob.glob(os.path.join(structures_dir, f'{sample_name}_*.*')):
-                elts = filepath.split(sample_name)
-                filename = elts[1][1:] if elts[1].startswith('_') else sample_name + elts[1]
+                filename = Path(filepath).name.removeprefix(sample_name + '_')
                 output_filepath = os.path.join(sample_structure_dir, filename)
                 shutil.move(filepath, output_filepath)
 
@@ -728,12 +731,13 @@ class ColabFoldHandler(FoldHandler):
 
         cmd = ' '.join([
             f'CUDA_VISIBLE_DEVICES={device_id}',
-            'colabfold_batch',
-            sequences_filepath,
-            structures_dir,
+            (shlex.join([sys.executable, '-m', 'genie3.evaluation.model.fold.bridge_batch'])
+             if self.bridging else 'colabfold_batch'),
+            shlex.quote(sequences_filepath),
+            shlex.quote(structures_dir),
             '--msa-mode single_sequence',
             '--templates',
-            f'--custom-template-path {templates_dir}',
+            f'--custom-template-path {shlex.quote(templates_dir)}',
             '--calc-extra-ptm',
             f'--num-models {self.num_models}',
             f'--num-recycle {self.num_recycles}',
@@ -751,9 +755,11 @@ class ColabFoldHandler(FoldHandler):
             dict: 'name', 'domain', 'design_filepath', 'info_filepath'
         """
         sample_name = design_filepath.split('/')[-2]
-        domain_name = sample_name.split('-')[0]
+        domain_name = generation_name(sample_name)
         resample_index = int(sample_name.split('-')[-1].split('_')[-1])
-        info_filepath = design_filepath.replace('.pdb', '.json').replace('unrelaxed', 'scores')
+        path = Path(design_filepath)
+        score_stem = re.sub(r'^(?:unrelaxed|relaxed)_', 'scores_', path.stem)
+        info_filepath = str(path.with_name(score_stem + '.json'))
         return {
             'name': sample_name,
             'domain': domain_name,

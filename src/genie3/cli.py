@@ -25,6 +25,7 @@ from pathlib import Path
 from genie3.runtime import RunContext, create_run_context
 from genie3.runtime.shards import (
     detect_num_eval_shards,
+    reduction_complete,
     detect_num_gen_shards,
     discover_problem_dirs,
     filter_problem_dirs,
@@ -395,20 +396,21 @@ def _handle_status(args: argparse.Namespace) -> int:
             )
         return 0
 
-    gen_config = to_generation_config(config)
-    outdir = Path(gen_config["io"]["outdir"])
+    gen_config = to_generation_config(config) if config.generation is not None else {}
+    outdir = Path(gen_config.get("io", {}).get("outdir") or config.rootdir())
 
     print(f"📁 {outdir}")
     print()
 
     # --- Per-problem status: generation + evaluation from unified .shard_markers/ ---
+    eval_kwargs = {}
     try:
         eval_kwargs = to_evaluation_kwargs(config)
         eval_rootdir = Path(eval_kwargs["rootdir"])
     except Exception:
         eval_rootdir = outdir
 
-    selections_str = gen_config.get("dataset", {}).get("selections")
+    selections_str = eval_kwargs.get("selections") or gen_config.get("dataset", {}).get("selections")
     problem_dirs: list[Path] = [
         Path(p) for p in filter_problem_dirs(
             discover_problem_dirs(str(eval_rootdir)),
@@ -445,26 +447,29 @@ def _handle_status(args: argparse.Namespace) -> int:
 
         # --- Generation ---
         gen_num_shards = detect_num_gen_shards(marker_dir)
-        if gen_num_shards is None:
-            print(f"🔵 Generation  {problem_name}  no shards started")
-            all_eval_shards_done = False
-            all_reduced = False
-            continue
-        gen_done, gen_missing = shard_done_missing(marker_dir, "generate", gen_num_shards)
-        gen_bar = "".join("✅" if i not in gen_missing else "⬜" for i in range(gen_num_shards))
-        if gen_missing:
-            print(f"🟡 Generation  {problem_name}  {len(gen_done)}/{gen_num_shards} shards  {gen_bar}")
-            print()
-            print("   Re-run missing shards:")
-            for i in gen_missing:
-                print(f"   genie3 generate -c {args.config} --shard-id {i} --num-shards {gen_num_shards}")
-            all_eval_shards_done = False
-            all_reduced = False
-            continue
-        print(f"✅ Generation  {problem_name}  {gen_num_shards}/{gen_num_shards} shards  {gen_bar}")
+        if gen_num_shards is None and config.generation is None:
+            print(f"📁 Generation  {problem_name}  supplied backbones")
+        else:
+            if gen_num_shards is None:
+                print(f"🔵 Generation  {problem_name}  no shards started")
+                all_eval_shards_done = False
+                all_reduced = False
+                continue
+            gen_done, gen_missing = shard_done_missing(marker_dir, "generate", gen_num_shards)
+            gen_bar = "".join("✅" if i not in gen_missing else "⬜" for i in range(gen_num_shards))
+            if gen_missing:
+                print(f"🟡 Generation  {problem_name}  {len(gen_done)}/{gen_num_shards} shards  {gen_bar}")
+                print()
+                print("   Re-run missing shards:")
+                for i in gen_missing:
+                    print(f"   genie3 generate -c {args.config} --shard-id {i} --num-shards {gen_num_shards}")
+                all_eval_shards_done = False
+                all_reduced = False
+                continue
+            print(f"✅ Generation  {problem_name}  {gen_num_shards}/{gen_num_shards} shards  {gen_bar}")
 
         # --- Evaluation ---
-        if (problem_dir / "results" / "eval.done").exists():
+        if reduction_complete(problem_dir / "results", eval_kwargs.get("bridging", False)):
             print(f"✅ Evaluation  {problem_name}  complete (reduce done)")
             continue
 

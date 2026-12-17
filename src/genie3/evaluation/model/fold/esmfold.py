@@ -14,7 +14,7 @@ import numpy as np
 import esm
 
 from genie3.evaluation.model.fold.base import FoldHandler
-from genie3.evaluation.utils.parse import parse_fasta
+from genie3.evaluation.utils.parse import generation_name, parse_fasta
 
 
 class ESMFoldHandler(FoldHandler):
@@ -93,7 +93,7 @@ class ESMFoldHandler(FoldHandler):
             dict: 'name', 'domain', 'design_filepath', 'info_filepath'
         """
         sample_name = design_filepath.split('/')[-2]
-        domain_name = sample_name.split('-')[0]
+        domain_name = generation_name(sample_name)
         resample_index = int(sample_name.split('-')[-1].split('_')[-1])
 
         elts = design_filepath.split('/')

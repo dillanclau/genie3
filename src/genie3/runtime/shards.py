@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import os
+import tempfile
 import re
 import shutil
 from pathlib import Path
@@ -159,6 +161,7 @@ def merge_eval_shard_outputs(problem_dir: Path, num_shards: int) -> None:
     seq_dst.mkdir(exist_ok=True)
     str_dst.mkdir(exist_ok=True)
 
+    fasta_parts = {}
     for i in range(num_shards):
         marker = problem_dir / ".shard_markers" / f"evaluate_shard_{i}_of_{num_shards}.done"
         if not marker.exists():
@@ -169,6 +172,10 @@ def merge_eval_shard_outputs(problem_dir: Path, num_shards: int) -> None:
         shard_dir = problem_dir / "eval_shards" / f"shard_{i}_of_{num_shards}"
         shard_seq = shard_dir / "sequences"
         shard_str = shard_dir / "structures"
+        for pdb in (shard_dir / "evaluation_pdbs").glob("*.pdb"):
+            reference_dir = problem_dir / "evaluation_pdbs"
+            reference_dir.mkdir(exist_ok=True)
+            shutil.copy2(pdb, reference_dir / pdb.name)
         if shard_seq.exists():
             for f in shard_seq.glob("*"):
                 shutil.copy2(f, seq_dst / f.name)
@@ -177,13 +184,21 @@ def merge_eval_shard_outputs(problem_dir: Path, num_shards: int) -> None:
                 dst = str_dst / d.name
                 if d.is_dir():
                     if not dst.exists():
-                        shutil.copytree(d, dst)
+                        with tempfile.TemporaryDirectory(dir=str_dst) as staging:
+                            copy = Path(staging) / "sample"
+                            shutil.copytree(d, copy)
+                            copy.rename(dst)
                 elif d.suffix in {".fasta", ".fa", ".faa"}:
-                    # Each shard has a different subset of sequences — concatenate.
-                    with open(d, "rb") as src_f, open(dst, "ab") as dst_f:
-                        dst_f.write(src_f.read())
+                    fasta_parts.setdefault(dst, []).append(d)
                 elif not dst.exists():
                     shutil.copy2(d, dst)
+
+    for destination, parts in fasta_parts.items():
+        with tempfile.NamedTemporaryFile(dir=str_dst, delete=False) as packed:
+            for part in parts:
+                with part.open("rb") as source:
+                    shutil.copyfileobj(source, packed)
+        os.replace(packed.name, destination)
 
 
 def write_eval_shard_marker(problem_dir: Path, shard_id: int, num_shards: int) -> None:
@@ -214,6 +229,12 @@ def shard_done_missing(
     ]
     missing = [i for i in range(num_shards) if i not in done]
     return done, missing
+
+
+def reduction_complete(results: Path, bridging: bool = False) -> bool:
+    return (results / "eval.done").is_file() and (
+        not bridging or (results / "bridging_success" / "v1.done").is_file()
+    )
 
 
 def detect_num_eval_shards(problem_dir: Path) -> int | None:

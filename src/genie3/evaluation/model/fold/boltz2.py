@@ -16,7 +16,7 @@ import pandas as pd
 from collections import OrderedDict
 
 from genie3.evaluation.model.fold.base import FoldHandler
-from genie3.evaluation.utils.parse import parse_fasta, parse_problem_name_from_fasta
+from genie3.evaluation.utils.parse import generation_name, parse_fasta, parse_problem_name_from_fasta
 
 
 class Boltz2Handler(FoldHandler):
@@ -150,7 +150,7 @@ class Boltz2Handler(FoldHandler):
             dict: 'name', 'domain', 'design_filepath', 'info_filepath'
         """
         sample_name = design_filepath.split('/')[-2]
-        domain_name = sample_name.split('-')[0]
+        domain_name = generation_name(sample_name)
         resample_index = int(sample_name.split('-')[-1].split('_')[-1])
 
         elts = design_filepath.split('/')

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import tempfile
 from argparse import Namespace
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,7 @@ from genie3.runtime.shards import (
     filter_problem_dirs,
     merge_eval_shard_outputs,
     parse_selections,
+    reduction_complete,
     write_eval_shard_marker,
 )
 
@@ -127,6 +129,12 @@ def main(args: Namespace) -> None:
     _skip_keys = {"rootdir", "version", "n_device", "verbose", "shard_id", "num_shards", "reduce", "skip_reduce", "selections"}
     extra_kwargs = {k: v for k, v in vars(args).items() if k not in _skip_keys}
 
+    if getattr(args, "bridging", False):
+        if (version, args.fold_model_name, args.fold_mode) != ("binder", "colabfold", "template"):
+            raise ValueError("Bridging evaluation requires binder / colabfold / template")
+        if not reduce and args.fold_backend != "subprocess":
+            raise ValueError("Bridging inference requires the subprocess backend")
+
     problem_dirs = filter_problem_dirs(
         discover_problem_dirs(rootdir),
         parse_selections(getattr(args, "selections", None)),
@@ -138,30 +146,42 @@ def main(args: Namespace) -> None:
         runner = Runner()
         for problem_dir_str in problem_dirs:
             problem_dir = Path(problem_dir_str)
-            if (problem_dir / "results" / "eval.done").exists():
+            results = problem_dir / "results"
+            legacy_done = (results / "eval.done").is_file()
+            bridging = extra_kwargs.get("bridging", False)
+            if reduction_complete(results, bridging):
                 logging.info("[Runner] Already reduced %s; skipping.", problem_dir_str)
                 continue
             assert_eval_shards_complete(problem_dir)
-            # Clean up stale reduce outputs from a previously failed reduce.
-            # sequences/ and structures/ at problem root are kept as the persistent
-            # re-reduce source; only results/ needs to be cleared.
-            stale_dir = problem_dir / "results"
-            if stale_dir.exists():
-                shutil.rmtree(stale_dir)
             detected_num_shards = detect_num_eval_shards(problem_dir)
-            if detected_num_shards is None:
-                logging.warning(
-                    "No eval shard markers found in %s; skipping reduce.", problem_dir_str
-                )
-                continue
-            merge_eval_shard_outputs(problem_dir, detected_num_shards)
-            runner.reduce(version, problem_dir_str, verbose, extra_kwargs)
-            (problem_dir / "results").mkdir(exist_ok=True)
-            (problem_dir / "results" / "eval.done").touch()
+            if not legacy_done and detected_num_shards is not None:
+                merge_eval_shard_outputs(problem_dir, detected_num_shards)
+            elif not (problem_dir / "structures" / "input.fasta").is_file():
+                if not bridging:
+                    logging.warning("No completed evaluation inputs in %s; skipping.", problem_dir)
+                    continue
+                raise ValueError(f"No merged predictions or completed evaluation shards in {problem_dir}")
+            if not legacy_done and results.exists():
+                raise FileExistsError(f"Existing incomplete results preserved at {results}")
+            # Publish complete results atomically. An upgrade adds just one directory
+            # alongside the original v0 outputs and never rewrites those artifacts.
+            with tempfile.TemporaryDirectory(dir=problem_dir) as staging:
+                staged = Path(staging) / "results"
+                runner.reduce(version, problem_dir_str, verbose, extra_kwargs,
+                              results_dir=str(staged), bridge_only=legacy_done)
+                if bridging:
+                    (staged / "bridging_success" / "v1.done").touch()
+                if legacy_done:
+                    (staged / "bridging_success").rename(results / "bridging_success")
+                else:
+                    (staged / "eval.done").touch()
+                    staged.rename(results)
             # Clean up large shard-level outputs now merged into problem root.
-            for i in range(detected_num_shards):
+            if legacy_done:
+                continue
+            for i in range(detected_num_shards or 0):
                 shard_dir = problem_dir / "eval_shards" / f"shard_{i}_of_{detected_num_shards}"
-                for subdir in ("sequences", "structures", "pdbs"):
+                for subdir in ("sequences", "structures", "pdbs", "evaluation_pdbs"):
                     d = shard_dir / subdir
                     if d.exists():
                         shutil.rmtree(d)

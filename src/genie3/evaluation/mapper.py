@@ -45,6 +45,7 @@ class Mapper():
         verbose,
         device,
         datadir,
+        bridging=False,
     ):
         """
         Initialize the Mapper with inverse fold and fold models.
@@ -106,6 +107,7 @@ class Mapper():
                 self.fold_model_name == 'esmfold'
             ),
             backend=self.fold_backend,
+            bridging=bridging,
             num_models=self.fold_num_models,
             num_recycles=self.fold_num_recycles,
             verbose=self.verbose,

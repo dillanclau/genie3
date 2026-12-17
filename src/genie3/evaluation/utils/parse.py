@@ -16,7 +16,12 @@ from collections import OrderedDict
 from genie3.evaluation.np.residue import AA_NAME_TO_ATOM_NAMES, RESTYPE_3_TO_1
 
 
-def parse_fasta(path) -> OrderedDict:
+def generation_name(sample_name: str) -> str:
+    """Remove only the mapper's terminal sequence-resample suffix."""
+    return re.sub(r"-resample_\d+$", "", sample_name)
+
+
+def parse_fasta(path, *, unique_headers=False) -> OrderedDict:
     """
     Parse a FASTA file and return an ordered mapping of header → sequence.
 
@@ -42,6 +47,8 @@ def parse_fasta(path) -> OrderedDict:
                 if header is not None:
                     records[header] = "".join(seq_chunks).upper()
                 header = line[1:].strip()       # drop '>'
+                if unique_headers and header in records:
+                    raise ValueError(f"Duplicate FASTA header {header!r} in {path}")
                 seq_chunks = []
             else:
                 seq_chunks.append(line)
@@ -108,7 +115,7 @@ def parse_problem_name_from_fasta(path) -> str:
     with open(path) as fh:
         for line in fh:
             if line.startswith(">"):
-                return line[1:].strip().rsplit("-", 1)[0].rsplit("_", 1)[0]
+                return generation_name(line[1:].strip()).rsplit("_", 1)[0]
     raise ValueError(f"No FASTA header found in: {path}")
 
 

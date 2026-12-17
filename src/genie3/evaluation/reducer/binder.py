@@ -7,6 +7,7 @@ and target hotspot coverage metrics.
 """
 
 import os
+from pathlib import Path
 import glob
 import copy
 import json
@@ -19,13 +20,15 @@ import pandas as pd
 from tqdm import tqdm
 from multiprocessing import Pool
 from collections import OrderedDict
+from Bio.PDB.PDBExceptions import PDBException
 from Bio.PDB import PDBParser, MMCIFParser, PDBIO, Select
 
 from genie3.evaluation.model.fold.registry import get_fold_model
 from genie3.evaluation.reducer.base import Reducer
 from genie3.evaluation.utils.interface import check_binding_interface
 from genie3.evaluation.utils.metric import compute_multimer_ca_rmsd, compute_ipsae
-from genie3.evaluation.utils.parse import parse_fasta, parse_problem_name_from_fasta
+from genie3.evaluation.reducer.bridging import score_prediction, target_context
+from genie3.evaluation.utils.parse import generation_name, parse_fasta, parse_problem_name_from_fasta
 from genie3.evaluation.utils.secondary import assign_secondary_structure
 
 
@@ -40,6 +43,8 @@ def _init_binder_worker(
     sample_name_to_seq,
     problem_info,
     pdbs_dir,
+    bridging=False,
+    bridge_only=False,
 ):
     """
     Initialize one reducer worker process with shared read-only context.
@@ -57,16 +62,53 @@ def _init_binder_worker(
         'problem_info': problem_info,
         'pdbs_dir': pdbs_dir,
         'fold_model_name': fold_model_name,
+        'bridging': bridging,
+        'bridge_only': bridge_only,
     }
+
+    if bridging:
+        try:
+            _BINDER_WORKER_CONTEXT["target_context"] = target_context(problem_info)
+        except (KeyError, ValueError, OSError, TypeError, StopIteration, PDBException) as exc:
+            _BINDER_WORKER_CONTEXT["target_error"] = str(exc)
 
 
 def _compile_binder_design(design_filepath):
+    ctx = _BINDER_WORKER_CONTEXT
+    if not ctx["bridging"]:
+        return _compile_prediction(design_filepath, ctx)
+
+    path = Path(design_filepath)
+    name = path.parent.name
+    domain = generation_name(name)
+    row = dict(name=name, domain=domain, design_filepath=str(path), bridging_valid=False,
+               bridging_criteria_pass=False, prediction_backend="unknown", ptm_provenance="unverified")
+    errors = (KeyError, ValueError, OSError, TypeError, IndexError, AssertionError,
+              StopIteration, PDBException, np.linalg.LinAlgError)
+    info = None
+    try:
+        row.update(ctx["fold_model"]._compile_rank(str(path)))
+        info = ctx["fold_model"].compile(str(path))
+        info["generation_filepath"] = os.path.join(ctx["pdbs_dir"], domain + ".pdb")
+        row.update(generation_filepath=info["generation_filepath"], info_filepath=info["info_filepath"])
+        if "target_error" in ctx:
+            raise ValueError(ctx["target_error"])
+        score_prediction(info, ctx["sample_name_to_seq"][name], ctx["target_context"], row)
+    except errors as exc:
+        row["bridging_reason"] = f"{type(exc).__name__}: {exc}"
+    if not ctx["bridge_only"] and info is not None:
+        try:
+            legacy, timings = _compile_prediction(design_filepath, ctx, info)
+            return {**legacy, **row}, timings
+        except errors + (SystemExit,) as exc:
+            row["v0_evaluation_error"] = f"{type(exc).__name__}: {exc}"
+    return row, {}
+
+
+def _compile_prediction(design_filepath, ctx, info=None):
     """
     Compile one folded binder design into one info row plus timing stats.
     """
-    global _BINDER_WORKER_CONTEXT
-    ctx = _BINDER_WORKER_CONTEXT
-
     timings = {
         'fold_compile_seconds': 0.0,
         'secondary_structure_seconds': 0.0,
@@ -75,7 +117,8 @@ def _compile_binder_design(design_filepath):
     }
 
     fold_compile_start_time = time.perf_counter()
-    info = ctx['fold_model'].compile(design_filepath)
+    if info is None:
+        info = ctx['fold_model'].compile(design_filepath)
     timings['fold_compile_seconds'] = time.perf_counter() - fold_compile_start_time
 
     info['model'] = ctx['fold_model_name']
@@ -141,13 +184,14 @@ def _compile_binder_design(design_filepath):
     info.pop('per_chain_ptm', None)
 
     secondary_structure_start_time = time.perf_counter()
-    info.update(
-        assign_secondary_structure(
-            info['design_filepath'],
-            chain='A',
-            prefix='binder_'
-        )
-    )
+    try:
+        info.update(assign_secondary_structure(info['design_filepath'], chain='A', prefix='binder_'))
+    except Exception as exc:
+        # DSSP is supplementary. Record external-tool failures separately on
+        # opt-in runs so both success predicates can still be evaluated.
+        if not ctx['bridging']:
+            raise
+        info['secondary_structure_error'] = str(exc)
     timings['secondary_structure_seconds'] = (
         time.perf_counter() - secondary_structure_start_time
     )
@@ -272,7 +316,8 @@ class BinderReducer(Reducer):
         ##################
 
         # Load sequences
-        sample_name_to_seq = parse_fasta(os.path.join(structures_dir, 'input.fasta'))
+        sample_name_to_seq = parse_fasta(os.path.join(structures_dir, 'input.fasta'),
+                                         unique_headers=getattr(self, 'bridging', False))
 
         # Load problem information
         problem_name = parse_problem_name_from_fasta(os.path.join(structures_dir, 'input.fasta'))
@@ -293,7 +338,7 @@ class BinderReducer(Reducer):
                 glob.glob(os.path.join(dirpath, '*.cif'))
             ))
 
-        if len(design_filepaths) == 0:
+        if len(design_filepaths) == 0 and not getattr(self, "bridging", False):
             logging.warning('[Binder Reducer] No folded structures found to compile')
             pd.DataFrame([]).to_csv(
                 os.path.join(results_dir, 'info.csv'),
@@ -328,6 +373,8 @@ class BinderReducer(Reducer):
                 sample_name_to_seq=sample_name_to_seq,
                 problem_info=problem_info,
                 pdbs_dir=pdbs_dir,
+                bridging=getattr(self, "bridging", False),
+                bridge_only=getattr(self, "bridge_only", False),
             )
             iterator = tqdm(
                 design_filepaths,
@@ -347,6 +394,8 @@ class BinderReducer(Reducer):
                     sample_name_to_seq,
                     problem_info,
                     pdbs_dir,
+                    getattr(self, "bridging", False),
+                    getattr(self, "bridge_only", False),
                 ),
             ) as pool:
                 iterator = pool.imap(_compile_binder_design, design_filepaths)
@@ -387,6 +436,13 @@ class BinderReducer(Reducer):
 
         # Save
         df = pd.DataFrame(rows)
+        if getattr(self, "bridging", False):
+            self._write_bridging_results(rows, sample_name_to_seq, Path(results_dir))
+            # A conventional measurement can fail independently of bridging validity.
+            for col in ("rank", "name", "domain", "complex_scrmsd", "binder_ptm",
+                        "min_interface_pae", "target_hotspot_coverage", "n_target_hotspot"):
+                if col not in df:
+                    df[col] = None
         df.to_csv(
             os.path.join(results_dir, 'info.csv'),
             index=False
@@ -407,6 +463,9 @@ class BinderReducer(Reducer):
         ##################
         ###   Set up   ###
         ##################
+
+        if getattr(self, "bridge_only", False):
+            return
 
         # Validate input files
         df_complex = pd.read_csv(os.path.join(results_dir, 'info.csv'))
@@ -500,22 +559,60 @@ class BinderReducer(Reducer):
             # Save
             df_success.to_csv(os.path.join(outdir, 'success_info.csv'), index=False)
 
-            # Extract PDB files
-            for _, row in df_success.iterrows():
+            self._export_structures(df_success, Path(outdir))
 
-                # Copy complex pdb file
-                file_ext = row['design_filepath'].split('.')[-1]
-                assert file_ext in ['pdb', 'cif'], 'Invalid design filepath extension'
-                shutil.copyfile(
-                    row['design_filepath'],
-                    os.path.join(outdir, 'successful_complexes', f'{row["name"]}.{file_ext}')
-                )
+    def _write_bridging_results(self, rows, expected, results_dir):
+        out = results_dir / "bridging_success"
+        (out / "successful_complexes").mkdir(parents=True)
+        binders = out / "successful_incomplex_binders"
+        binders.mkdir()
+        self._add_successes_dir(str(binders))
+        # Keep v0's pooled confidence and fallback pTM confined to the legacy tables.
+        fields = ["name", "domain", "rank", "model_name", "model_id", "seed", "generation_filepath",
+                  "design_filepath", "info_filepath", "prediction_backend", "ptm_provenance", "predicted_binder_chain",
+                  "per_target", "max_target_min_interface_pae", "all_target_interfaces_pass",
+                  "complex_scrmsd_pass", "binder_ptm_pass", "bridging_hotspot_coverage",
+                  "predicted_contacts", "contact_diagnostic_error", "hotspot_diagnostic_error",
+                  "bridging_valid", "bridging_criteria_pass", "bridging_reason"]
+        predictions = []
+        top = {}
+        for raw in rows:
+            row = {key: raw.get(key) for key in fields}
+            row["binder_ptm"] = raw.get("bridging_binder_ptm")
+            row["complex_scrmsd"] = raw.get("bridging_complex_scrmsd")
+            predictions.append(row)
+            if row["rank"] == 1:
+                top.setdefault(row["name"], []).append(row)
+        columns = fields + ["binder_ptm", "complex_scrmsd"]
+        pd.DataFrame(predictions, columns=columns).to_csv(out / "predictions.csv", index=False)
 
-                # Save incomplex binder pdb file
-                extract_chain(
-                    in_path=row['design_filepath'],
-                    out_path=os.path.join(outdir, 'successful_incomplex_binders', f'{row["name"]}.pdb')
-                )
+        selected = []
+        for name in expected:
+            candidates = top.get(name, [])
+            if len(candidates) == 1:
+                row = candidates[0].copy()
+            else:
+                reason = "missing rank 1" if not candidates else "multiple rank 1 predictions"
+                row = dict(name=name, domain=generation_name(name), bridging_valid=False,
+                           bridging_reason=reason, prediction_backend="unknown", ptm_provenance="unverified")
+            row["bridging_success"] = row["bridging_valid"] and row["bridging_criteria_pass"]
+            row["status"] = ("unevaluable" if not row["bridging_valid"] else
+                             "success" if row["bridging_success"] else "failed")
+            selected.append(row)
+        df = pd.DataFrame(selected, columns=columns + ["bridging_success", "status"])
+        df.to_csv(out / "evaluations.csv", index=False)
+        successes = df[df["bridging_success"]]
+        successes.to_csv(out / "success_info.csv", index=False)
+        self._export_structures(successes, out, mapped_binder=True)
+
+    @staticmethod
+    def _export_structures(successes, out, mapped_binder=False):
+        for _, row in successes.iterrows():
+            path = Path(row["design_filepath"])
+            name = row["name"]
+            shutil.copyfile(path, out / "successful_complexes" / (name + path.suffix))
+            cid = row["predicted_binder_chain"] if mapped_binder else "A"
+            extract_chain(path, out / "successful_incomplex_binders" / (name + ".pdb"), cid)
 
 
 class _ChainSelect(Select):
@@ -579,6 +676,6 @@ def extract_chain(in_path, out_path, chain_id="A"):
 
     io = PDBIO()
     io.set_structure(structure)
-    io.save(out_path, select=_ChainSelect(chain_id))
+    io.save(str(out_path), select=_ChainSelect(chain_id))
 
     return out_path

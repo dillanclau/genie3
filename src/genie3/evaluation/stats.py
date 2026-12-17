@@ -349,6 +349,11 @@ def _load_success_summaries(results_dir: Path) -> list[SuccessSummary]:
             results_dir / "successful_allatom_strict_generations_cluster.csv",
         ),
         (
+            "bridging_successes",
+            results_dir / "bridging_success" / "success_info.csv",
+            results_dir / "bridging_success" / "successful_incomplex_binders_cluster.csv",
+        ),
+        (
             "v0_successes",
             results_dir / "v0_success" / "success_info.csv",
             results_dir / "v0_success" / "successful_incomplex_binders_cluster.csv",

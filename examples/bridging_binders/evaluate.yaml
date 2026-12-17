@@ -1,0 +1,21 @@
+experiment:
+  name: bridging_binder_evaluation
+paths:
+  rootdir: ../bridging_binders_genie3/evaluation/run
+  dataset: ../bridging_binders_genie3/evaluation/dataset
+runtime:
+  num_devices: 1
+evaluation:
+  version: binder
+  inverse_folding:
+    model_name: proteinmpnn
+    mode: all
+    num_seq: 1
+  folding:
+    model_name: colabfold
+    backend: subprocess
+    mode: template
+    num_models: 5
+    num_recycles: 20
+  reduction:
+    bridging: true

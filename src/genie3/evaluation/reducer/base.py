@@ -14,6 +14,7 @@ import subprocess
 from contextlib import nullcontext
 from abc import ABC, abstractmethod
 
+from genie3.evaluation.utils.parse import generation_name
 from genie3.evaluation.model.fold.registry import get_fold_model
 
 
@@ -141,7 +142,7 @@ class Reducer(ABC):
             columns = ['name', 'domain', 'tm_0_5_cluster_id', 'tm_0_6_cluster_id', 'tm_0_8_cluster_id']
             file.write(','.join(columns) + '\n')
             for name in tm_0_5_name_to_cluster_id:
-                domain = name.split('-')[0]
+                domain = generation_name(name)
                 file.write(','.join([
                     name,
                     domain,
@@ -283,7 +284,7 @@ class Reducer(ABC):
             ]
             file.write(','.join(columns) + '\n')
             for name in names:
-                domain = name.split('-')[0]
+                domain = generation_name(name)
                 elts = [name, domain]
                 if name in pdb_name_to_closest_structure:
                     elts.extend([
@@ -390,7 +391,7 @@ class Reducer(ABC):
 
         return name_to_closest_structure
 
-    def reduce(self, rootdir: str, verbose: bool):
+    def reduce(self, rootdir: str, verbose: bool, results_dir=None):
         """
         Run the full reduction pipeline: compile, filter, and optionally score.
 
@@ -408,7 +409,9 @@ class Reducer(ABC):
         ##################
 
         # Validate input pdb directory
-        pdbs_dir = os.path.join(rootdir, 'pdbs')
+        pdbs_dir = os.path.join(rootdir, 'evaluation_pdbs')
+        if not os.path.isdir(pdbs_dir):
+            pdbs_dir = os.path.join(rootdir, 'pdbs')
         if not os.path.exists(pdbs_dir):
             logging.error(f'Missing directory for {pdbs_dir}')
             exit(0)
@@ -425,7 +428,7 @@ class Reducer(ABC):
         ###################
 
         # Create output directory
-        results_dir = os.path.join(rootdir, 'results')
+        results_dir = results_dir or os.path.join(rootdir, 'results')
         if os.path.exists(results_dir):
             logging.error(f'Directory existed: {results_dir}')
             exit(0)

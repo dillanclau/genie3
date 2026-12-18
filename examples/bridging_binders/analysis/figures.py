@@ -39,17 +39,33 @@ def template_map(pdb, output):
     hidden = np.ma.masked_where(groups[:, None] != groups[None, :], distances)
     labels = ["β-tubulin", "α-tubulin"]
     centers = [(split-1)/2, (split+len(xyz)-1)/2]
-    fig, axes = plt.subplots(1, 2, figsize=(5.85, 2.3), layout="constrained")
-    for ax, matrix, title in zip(axes, (distances, hidden), ("A. Shared group", "B. Separate groups")):
+    fig = plt.figure(figsize=(6.55, 2.36))
+    axes = [fig.add_axes([x, .34, .226, .63]) for x in (.065, .33)]
+    for ax, matrix, title in zip(axes, (distances, hidden), ("Shared group", "Separate groups")):
         im = ax.imshow(matrix, cmap="viridis_r", interpolation="nearest", vmin=0, vmax=distances.max())
         ax.set_xticks(centers, labels)
-        ax.set_yticks(centers, labels, rotation=90, va="center")
+        ax.set_yticks(centers, labels if ax is axes[0] else ["", ""], rotation=90, va="center")
         ax.set_title(title)
         ax.axhline(split-.5, color="black", lw=.5)
         ax.axvline(split-.5, color="black", lw=.5)
         ax.spines[["top","right"]].set_visible(True)
-        ax.tick_params(length=0)
-    fig.colorbar(im, ax=axes, label="Cα distance (Å)", shrink=.93)
+        ax.tick_params(length=0, labelsize=8.3)
+    bar = fig.colorbar(im, cax=fig.add_axes([.08, .166, .46, .046]),
+                       orientation="horizontal", ticks=[0, 20, 40, 60, 80])
+    bar.ax.tick_params(labelsize=8, length=2, pad=1)
+    bar.set_label("Template Cα distance (Å)", labelpad=1)
+    # Only the separate-group condition was run. The shared map is a reference.
+    flow = fig.add_axes([.585, .02, .415, .99])
+    flow.set_axis_off()
+    for y, title, subtitle in [
+            (.91, "Genie 3 with separate groups", "500 binders and target poses"),
+            (.54, "ProteinMPNN and ColabFold", "303 three-chain refolds"),
+            (.17, "Assess both interfaces", "Contact, fit and confidence")]:
+        flow.text(.5, y, title, ha="center", va="center", fontsize=9.5, weight="medium")
+        flow.text(.5, y-.111, subtitle, ha="center", va="center", fontsize=9)
+        if y > .2:
+            flow.annotate("", xy=(.5, y-.31), xytext=(.5, y-.17),
+                          arrowprops=dict(arrowstyle="->", lw=1, color="0.25", shrinkA=0, shrinkB=0))
     save(fig, output, "overview")
 
 
@@ -57,7 +73,7 @@ def geometry(results, output):
     baseline = [r for r in read(results/"baseline.csv") if r["case"] == "All"]
     pairs = [r for r in read(results/"paired.csv")
              if r["subset"] == "all" and r["cutoff_A"] == "8" and r["case"] != "All"]
-    fig, (left, right) = plt.subplots(1, 2, figsize=(6.4, 2.43), layout="constrained", sharey=True)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(6.4, 2.23), layout="constrained", sharey=True)
     cuts = ("6", "8", "10")
     for offset, method in zip((-.19, .19), ("Genie 3", "Proteina-Complexa")):
         rates = {r["cutoff_A"]:float(r["both_pct"]) for r in baseline if r["method"] == method}
@@ -67,11 +83,11 @@ def geometry(results, output):
     for offset, field, name in [(-.19,"before_both","Generated"), (.19,"after_both","Refolded")]:
         rates = [100*int(r[field])/int(r["n"]) for r in pairs]
         right.bar(np.arange(len(pairs))+offset, rates, .38, label=name, color="C0" if offset<0 else "C2")
-    right.set_xticks(range(len(pairs)), [r["case"][:2] for r in pairs])
-    right.set(title="B. Paired Genie 3 designs at 8 Å", xlabel="Benchmark case")
+    right.set_xticks(range(len(pairs)), [f"{r['case'][:2]}\n(n={r['n']})" for r in pairs], fontsize=8)
+    right.set(title="B. Matched Genie 3 designs by case (8 Å)")
     for ax in (left,right):
         ax.set(ylim=(0,105), yticks=np.arange(0,101,20))
-        ax.legend(loc="upper center", bbox_to_anchor=(.5,-.29), ncol=2, handlelength=1.15,
+        ax.legend(loc="upper center", bbox_to_anchor=(.5,-.35), ncol=2, handlelength=1.15,
                   columnspacing=1.0, handletextpad=.5, borderaxespad=0)
     save(fig, output, "geometry")
 
@@ -96,7 +112,7 @@ def case_boxes(ax, rows, key, full_names=False):
 
 def confidence(data, output):
     rows = read(data/"confidence.csv")
-    fig, axes = plt.subplots(1, 3, figsize=(6.45, 2.28), layout="constrained", sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(6.45, 2.01), layout="constrained", sharey=True)
     panels = [("binder_ptm","A. Binder confidence","pTM",.8,1,[0,.5,1]),
               ("complex_scrmsd","B. Complex fit","scRMSD (Å)",2.5,45,[0,15,30,45]),
               ("worst_pae","C. Interface PAE","Larger minimum (Å)",1.5,32,[0,10,20,30])]
@@ -109,9 +125,9 @@ def confidence(data, output):
 
 
 def coverage(results, output):
-    data = [r for r in read(results/"auc.csv") if r["cutoff_A"]=="8" and r["subset"]=="all"]
+    data = read(results/"bootstrap_by_case.csv")
     intervals = read(results/"bootstrap.csv")
-    fig, (left, right) = plt.subplots(1, 2, figsize=(6.45, 2.36), layout="constrained")
+    fig, (left, right) = plt.subplots(1, 2, figsize=(6.45, 2.18), layout="constrained")
     for i,row in enumerate(intervals[:3]):
         x,lo,hi = [float(row[k]) for k in ("estimate","lower","upper")]
         left.errorbar(x, 2-i, xerr=[[x-lo],[hi-x]], fmt="o", color="C0", capsize=3, ms=5)
@@ -119,21 +135,39 @@ def coverage(results, output):
     left.axvline(.5, color="black", ls="--", lw=1)
     left.set(title="A. Coverage measures", xlabel="Mean AUROC", ylim=(-.55,2.55),
              xlim=(.46,.77), xticks=[.5,.6,.7])
-    right.barh(range(5), [float(r["difference"]) for r in data[:-1]], color="C0", height=.65)
-    right.axvline(0,color="black",lw=.8)
-    right.set_yticks(range(5), [r["case"][:2] for r in data[:-1]])
+    for i, row in enumerate(data):
+        x, lo, hi = [float(row[k]) for k in ("difference", "lower", "upper")]
+        right.errorbar(x, i, xerr=[[x-lo], [hi-x]], fmt="o", color="C0", capsize=3, ms=4)
+    right.axvline(0, color="black", lw=.9, ls="--")
+    right.set_yticks(range(len(data)), [r["case"][:2] for r in data])
+    right.set_ylim(-.55, len(data)-.45)
     right.invert_yaxis()
     right.set(title="B. Minimum minus pooled", xlabel="AUROC difference", ylabel="Case",
-              xlim=(-.2,.10), xticks=[-.2,-.1,0,.1])
+              xlim=(-.35,.2), xticks=[-.3,-.2,-.1,0,.1,.2])
     save(fig,output,"coverage")
 
 
 def pose(observations, output):
     rows = read(observations/"target_pose.csv")
-    fig, ax = plt.subplots(figsize=(6.1,2.63),layout="constrained")
-    case_boxes(ax,rows,"target2_rmsd_A",full_names=True)
-    ax.set(title="Relative target pose in generated Genie 3 structures",
-           xlabel="Target 2 Cα RMSD after fitting target 1 (Å)", ylabel="Case", xlim=(0,None))
+    fig, ax = plt.subplots(figsize=(6.1, 2.76), layout="constrained")
+    rng = np.random.default_rng(42)
+    cases = sorted({r["case"] for r in rows})
+    for i, case in enumerate(cases):
+        subset = [r for r in rows if r["case"] == case]
+        x = np.array([float(r["target2_rmsd_A"]) for r in subset])
+        y = i + rng.uniform(-.23, .23, len(x))
+        flag = np.array([int(r["near"]) or int(r["mirror"]) for r in subset], dtype=bool)
+        for mask, color, marker, label in [(flag, "C1", "x", "One or both warnings"),
+                                            (~flag, "C0", "o", "Neither warning")]:
+            ax.scatter(x[mask], y[mask], s=12, marker=marker, color=color, alpha=.68,
+                       linewidths=.8, label=label if i==0 else None)
+        ax.vlines(np.median(x), i-.32, i+.32, color="black", lw=1.5,
+                  label="Case median" if i==0 else None)
+    ax.set_yticks(range(len(cases)), [s[:2] for s in cases])
+    ax.set(title="Target displacement and geometry warnings",
+           xlabel="Target 2 Cα RMSD after fitting target 1 (Å)", ylabel="Case",
+           xlim=(0, None), ylim=(len(cases)-.5, -.5))
+    ax.legend(loc="upper center", bbox_to_anchor=(.5,-.23), ncol=3)
     save(fig, output, "target_pose")
 
 

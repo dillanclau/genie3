@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 
 import analyze as a
 from prepare_tables import prepare
@@ -34,6 +34,16 @@ class AnalysisTest(unittest.TestCase):
         scores = archive("confidence")
         self.assertEqual(sum(float(r["minimum_C"]) > float(r["minimum_B"]) for r in scores), 215)
         self.assertEqual(min(float(r[k]) for r in scores for k in ("minimum_B","minimum_C")), 1.82)
+
+    @unittest.skipUnless((DATA.parent/"observations"/"case70_audit.csv").is_file(), "Requires case 70 data")
+    def test_case70_provenance(self):
+        with (DATA.parent/"observations"/"case70_audit.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(sorted(int(r["sample_id"]) for r in rows), list(range(100)))
+        self.assertTrue(all(r["matching_labels"] == r["resolved"] == "99" for r in rows))
+        self.assertTrue(all(r["new_coordinate_array"] == "1" for r in rows))
+        rmsd = [float(r["binder_only_rmsd_A"]) for r in rows]
+        self.assertEqual([round(f(rmsd), 3) for f in (min, median, max)], [.274, .304, .339])
 
     def test_ties_orientation_and_missing_class(self):
         self.assertEqual(a.aucs([(2, 1, 0)], [(1, 1, 1)]), (1, .5, 0))
@@ -101,7 +111,18 @@ class AnalysisTest(unittest.TestCase):
     def test_bootstrap_is_paired(self):
         # The same two columns with the same resampling indices must have zero contrast.
         groups = [([(0,1,0),(2,0,2)], [(1,2,1),(3,1,3)])]
-        self.assertEqual(a.paired_bootstrap(groups, 50, 101)[3], (0,0))
+        per_case = [[]]
+        self.assertEqual(a.paired_bootstrap(groups, 50, 101, per_case)[3], (0,0))
+        self.assertEqual(per_case, [[0.0] * 50])
+
+    def test_case_contrasts_share_resamples(self):
+        groups = [([(2,1,0)], [(0,2,2)]), ([(1,2,3),(2,1,0)], [(1,0,1),(1,2,2)])]
+        sampled = [[], []]
+        pooled = a.paired_bootstrap(groups, 50, 101, sampled)
+        self.assertEqual(sampled[0], [-1.0] * 50)
+        averages = [mean(pair) for pair in zip(*sampled)]
+        for x, q in zip(pooled[3], (.025, .975)):
+            self.assertAlmostEqual(x, a.percentile(averages, q))
 
 
 if __name__ == "__main__":

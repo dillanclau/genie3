@@ -97,13 +97,18 @@ def macro(vectors):
     return tuple(mean(col) for col in zip(*good)) if good else (None,)*len(METRICS)
 
 
-def paired_bootstrap(groups, repeats, seed):
+def paired_bootstrap(groups, repeats, seed, case_draws=None):
     """Hold cases and class sizes fixed. Reuse each draw across all three summaries."""
     rng = random.Random(seed)
     draws = []
     for _ in range(repeats):
-        vals = macro(aucs(rng.choices(pos, k=len(pos)), rng.choices(neg, k=len(neg)))
-                     for pos, neg in groups if pos and neg)
+        case_scores = [aucs(rng.choices(pos, k=len(pos)), rng.choices(neg, k=len(neg)))
+                       for pos, neg in groups if pos and neg]
+        if case_draws is not None:
+            # Use the very same draws for the case contrasts and the macro mean.
+            for saved, score in zip(case_draws, case_scores):
+                saved.append(score[2] - score[0])
+        vals = macro(case_scores)
         draws.append(vals + (vals[2]-vals[0],))
     return [(percentile(x, .025), percentile(x, .975)) for x in zip(*draws)]
 
@@ -157,7 +162,7 @@ def run(data, out, repeats=5000, seed=1729):
     save(out, "baseline_leave_one_pdb_out", baseline_influence(generated, cases))
     ev = {k: sum(r[k] for r in evaluation) for k in evaluation[0] if k != "case"}
     save(out, "evaluation", evaluation + [dict(case="All", **ev)])
-    retention, association, influence, intervals = [], [], [], []
+    retention, association, influence, intervals, case_intervals = [], [], [], [], []
     for cut in CUTS:
         for subset in ("all", "first50", "unflagged"):
             rows = [r for r in pairs if r["cutoff_A"] == cut and (subset == "all" or r[subset])]
@@ -177,7 +182,13 @@ def run(data, out, repeats=5000, seed=1729):
                     cases_in_mean=eligible if c == "Mean" else None,
                     **dict(zip(METRICS, v)), difference=v[2]-v[0] if v[0] is not None else None))
             if cut == 8 and subset == "all":
-                ci = paired_bootstrap(list(groups.values()), repeats, seed)
+                eligible_cases = [c for c in cases if all(groups[c])]
+                case_draws = [[] for c in eligible_cases]
+                ci = paired_bootstrap(list(groups.values()), repeats, seed, case_draws)
+                for c, draws in zip(eligible_cases, case_draws):
+                    case_intervals.append(dict(case=c, n=len(by_case[c]), positives=len(groups[c][0]),
+                        difference=vals[c][2] - vals[c][0], lower=percentile(draws, .025),
+                        upper=percentile(draws, .975), draws=repeats, seed=seed))
                 for m, x, (lo, hi) in zip(METRICS+("weakest_minus_pooled",), avg+(avg[2]-avg[0],), ci):
                     intervals.append(dict(metric=m, estimate=x, lower=lo, upper=hi, draws=repeats, seed=seed))
                 # Both 9GNQ tasks come from one assembly. Remove these together.
@@ -187,7 +198,8 @@ def run(data, out, repeats=5000, seed=1729):
                     influence.append(dict(excluded_pdb=pdb, n_cases=len(kept), **dict(zip(METRICS, v)),
                                           difference=v[2]-v[0]))
     for name, records in (("paired", retention), ("auc", association),
-                          ("bootstrap", intervals), ("leave_one_pdb_out", influence)):
+                          ("bootstrap", intervals), ("bootstrap_by_case", case_intervals),
+                          ("leave_one_pdb_out", influence)):
         save(out, name, records)
     for r in base:
         if r["case"] == "All":

@@ -1,0 +1,54 @@
+# Do Genie 3 bridges survive refolding?
+
+One binder, two target proteins, five FNPBench problems. The December 17, 2026 snapshot covers 500 split-group Genie 3 outputs, 500 fixed-pose Proteina-Complexa outputs and 303 verified Genie 3 refolds. The other 197 Genie 3 evaluations were incomplete. The two cases derived from 9GNQ share a source structure.
+
+## Reproduce the report on CPU
+
+Download **ML4FG_processed_data.zip** from the data link in the report and extract it. The processed observations, ready-to-use tables and a copy of these scripts are in `ML4FG_processed_data/analysis/`. The benchmark data are distributed separately from GitHub. There is no need to install Genie 3, rerun generation or request a GPU.
+
+For the quickest check, change to the extracted `analysis/` directory and run the following.
+
+```sh
+python3 analyze.py
+python3 -m unittest -v
+```
+
+To use the GitHub copy, change to `examples/bridging_binders/analysis/` in this checkout. Set `ARCHIVE` to the extracted folder. The first command below that invokes Python rebuilds all four analysis inputs from the observations. Alternatively, use the archive's existing `data/` folder directly with `--data`.
+
+```sh
+ARCHIVE=/path/to/ML4FG_processed_data/analysis
+python3 prepare_tables.py --source "$ARCHIVE/observations"
+python3 analyze.py
+ML4FG_DATA="$ARCHIVE/data" python3 -m unittest -v
+```
+
+The computation uses Python's standard library. For plots, use an environment with Matplotlib (tested with 3.10) and run `python3 figures.py`. It writes PDF and PNG files to `figures/`. The analysis takes a few seconds on one CPU. The complete tests use the study data. Without the archive, the data-dependent tests are skipped. Use `--help` to change input and output directories.
+
+## Which experiment produced each result?
+
+| Question | Measurement and comparison | Output under `results/` |
+|---|---|---|
+| How often does a generated binder contact both targets? | Compare two independent ensembles per case at 6, 8 and 10 Å. Include native reference controls. | `baseline.csv`, `baseline_leave_one_pdb_out.csv` |
+| Does contact persist after refolding? | Compare each Genie 3 design only with its own verified rank-1 prediction. Track gains and losses. | `paired.csv` |
+| Does dual contact imply a confident structure? | Check full-complex self-consistency, binder confidence and both interface errors on the same prediction. | `evaluation.csv`, `data/confidence.csv` |
+| Is the less-covered target more informative? | Compare pooled, equal-mean and minimum annotated coverage against dual contact after refolding. | `auc.csv`, `bootstrap.csv`, `leave_one_pdb_out.csv` |
+
+- **Figure 1** shows the template mask and a schematic example. **Figure 2** compares the generation protocols and the paired refolds. **Figure 3** shows the three confidence and geometry distributions. **Figure 4** uses archived PyMOL renders for case 39, sample 17, supplied with the processed data. **Figure 5** compares annotated coverage summaries.
+- The model change is in `src/genie3/generation/utils/feat_utils.py`, in `create_np_features_from_target_config`. Each logical target has a separate group. The existing pair mask hides template geometry across groups. Input annotations were unchanged. See the five files in `examples/bridging_binders/dataset/problems/` and the generation settings in `examples/bridging_binders/experiment.yaml`.
+- The original evaluation is documented in `examples/bridging_binders/README.md`. Each completed design received one ProteinMPNN sequence and one top-ranked ColabFold prediction. The experimental comparison here uses existing measurements. There was no shared-group Genie 3 ablation, no refolded Proteina-Complexa cohort and no reward-guided sampling run.
+
+## Definitions and statistical checks
+
+A qualifying interface has at least three distinct binder residues and three distinct target residues participating in Cα contacts within the cutoff. A bridge has two qualifying interfaces in one structure. The primary cutoff is 8 Å. Target positions are restricted to the resolved template positions before and after refolding. The separate 5 Å heavy-atom diagnostic in the archive counts any contact on each full predicted target. Its denominator and definition should be checked before comparing it to other analyses.
+
+The full success rule requires complex Cα self-consistency root-mean-square deviation ≤2.5 Å, binder predicted template modeling score ≥0.80, and minimum predicted aligned error ≤1.5 Å on each target. The smaller of the two directional block minima defines each interface error. Geometric contact alone never counts as full success.
+
+For target i, let kᵢ of nᵢ annotated residues contact the generated binder. The three scores are (k₁+k₂)/(n₁+n₂), the average of k₁/n₁ and k₂/n₂, and their minimum. The outcome is two qualifying interfaces after refolding. The area under the receiver operating characteristic curve (AUROC) compares all positive-negative pairs within a case, gives ties half credit and averages cases equally. A blank AUROC means only one class occurred. At 6 Å this excludes case 70 from the mean. At 8 Å all five cases contribute.
+
+Paired percentile bootstrap intervals use 5,000 draws with seed 1729. Each draw preserves observed counts within case and outcome class and uses the same sampled designs across all three measures. Intervals condition on the observed tasks. Additional checks restrict to the first 50 shards per case, remove designs with either geometry flag, or omit one source structure at a time. The two 9GNQ tasks are always omitted together.
+
+## Checks against the saved snapshot
+
+At 8 Å the generated bridge counts were 449/500 for Genie 3 and 500/500 for Proteina-Complexa. Their pose constraints differ. Of 267 initial bridges among the 303 paired predictions, 68 retained both interfaces, 199 lost at least one and one additional design gained dual contact. There were zero verified successes. The mean AUROCs were 0.665 for pooled coverage, 0.664 for the equal mean and 0.632 for the minimum. The paired difference between minimum and pooled coverage was −0.034 (95% interval −0.088 to 0.024).
+
+The tests check tie handling, single-class outcomes, denominator choices, duplicate detection, paired resampling, reconstruction of the portable inputs and agreement with a direct pairwise calculation of each AUROC.

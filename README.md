@@ -1,5 +1,9 @@
 # Genie 3: Fast and ultra-capable protein design through all-atom SE(3)-equivariance
 
+> **Bridging-binder study** · [Experiments and CPU reproduction](examples/bridging_binders/analysis/README.md) · [Target grouping](src/genie3/generation/utils/feat_utils.py) · [Evaluation protocol](examples/bridging_binders/README.md)
+>
+> This branch tests whether one designed binder keeps contact with two targets after refolding. The analysis uses archived measurements and runs without installing Genie 3.
+
 Genie 3 is a fast, all-atom SE(3)-equivariant diffusion model for protein design.
 It achieves state-of-the-art performance on unconditional generation, motif
 scaffolding, and binder design while retaining the computational efficiency of

@@ -1,0 +1,7 @@
+__pycache__/
+.mplconfig/
+data/
+observations/
+figures/
+results/
+*.zip

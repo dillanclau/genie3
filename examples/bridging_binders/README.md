@@ -1,5 +1,9 @@
 # Bridging-binder evaluation
 
+For the five-case study, start with the [experiment guide and CPU analysis](analysis/README.md).
+It covers generated geometry, matched refolds, interface confidence and the coverage comparison.
+The commands below describe the original evaluation workflow. The retrospective analysis uses saved tables.
+
 This example adds a named filter to `genie3 evaluate --reduce`. One result represents one inverse-folded binder sequence in one full multimer prediction. A result succeeds when **rank 001** has a validated chain assignment, verified target-specific template conditioning, complex Cα scRMSD ≤ 2.5 Å, genuine binder pTM ≥ 0.8, and minimum binder–target PAE ≤ 1.5 Å for **every** target. The filter uses values at the precision saved by ColabFold. Its success count is a count of sequences.
 
 ## Run the five prepared problems

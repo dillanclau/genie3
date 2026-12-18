@@ -11,6 +11,7 @@ baselines/
 packages/
 internal/
 analysis/
+!examples/bridging_binders/analysis/
 unittests/
 scripts/problem/binder_design/private
 scripts/pdb_analysis/

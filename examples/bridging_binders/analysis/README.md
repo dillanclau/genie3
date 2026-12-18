@@ -1,4 +1,4 @@
-# Do Genie 3 bridges survive refolding?
+# Multi-Target BInder Design with Genie 3
 
 One binder, two target proteins, five FNPBench problems. The December 17, 2026 snapshot covers 500 split-group Genie 3 outputs, 500 fixed-pose Proteina-Complexa outputs and 303 verified Genie 3 refolds. The other 197 Genie 3 evaluations were incomplete. The two cases derived from 9GNQ share a source structure.
 
@@ -22,7 +22,7 @@ python3 analyze.py
 ML4FG_DATA="$ARCHIVE/data" python3 -m unittest -v
 ```
 
-The computation uses Python's standard library. For plots, use an environment with Matplotlib (tested with 3.10) and run `python3 figures.py`. It writes PDF and PNG files to `figures/`. The analysis takes a few seconds on one CPU. The complete tests use the study data. Without the archive, the data-dependent tests are skipped. Use `--help` to change input and output directories.
+The statistical analysis uses Python's standard library. Figure generation uses Matplotlib 3.10, NumPy and Biopython. From the extracted analysis folder, run `python3 figures.py`. From a Git checkout, after running the commands above, run `python3 figures.py --archive "$ARCHIVE/.."`. PDF and PNG files go to `figures/`. The complete tests use the study data. Without the archive, the data-dependent tests are skipped. Use `--help` to change input and output directories.
 
 ## Which experiment produced each result?
 
@@ -33,7 +33,9 @@ The computation uses Python's standard library. For plots, use an environment wi
 | Does dual contact imply a confident structure? | Check full-complex self-consistency, binder confidence and both interface errors on the same prediction. | `evaluation.csv`, `data/confidence.csv` |
 | Is the less-covered target more informative? | Compare pooled, equal-mean and minimum annotated coverage against dual contact after refolding. | `auc.csv`, `bootstrap.csv`, `leave_one_pdb_out.csv` |
 
-- **Figure 1** shows the template mask and a schematic example. **Figure 2** compares the generation protocols and the paired refolds. **Figure 3** shows the three confidence and geometry distributions. **Figure 4** uses archived PyMOL renders for case 39, sample 17, supplied with the processed data. **Figure 5** compares annotated coverage summaries.
+- **Figure 1** uses Bio.PDB to read the original 9GNQ target chains in case 49. The two panels show the same Cα distances, with cross-target blocks hidden in the second panel.
+- **Figures 2 and 3** compare generated and refolded contact rates and show individual rank-1 predictions by case. **Figure 4** uses the three archived PyMOL views for case 39, sample 17. **Figure 5** compares coverage measures.
+- **Figures 6 and 7** show target displacement and paired interface error. Their inputs are `observations/target_pose.csv` and `observations/confidence.csv`. The appendix also draws on the archived completion times and within-case Foldseek cluster counts in `observations/completion.csv` and `observations/foldseek.csv`. These files contain measurements from the original analyses. The plotting script uses a fixed jitter seed of 42 for reproducibility.
 - The model change is in `src/genie3/generation/utils/feat_utils.py`, in `create_np_features_from_target_config`. Each logical target has a separate group. The existing pair mask hides template geometry across groups. Input annotations were unchanged. See the five files in `examples/bridging_binders/dataset/problems/` and the generation settings in `examples/bridging_binders/experiment.yaml`.
 - The original evaluation is documented in `examples/bridging_binders/README.md`. Each completed design received one ProteinMPNN sequence and one top-ranked ColabFold prediction. The experimental comparison here uses existing measurements. There was no shared-group Genie 3 ablation, no refolded Proteina-Complexa cohort and no reward-guided sampling run.
 

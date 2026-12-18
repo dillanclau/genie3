@@ -15,6 +15,26 @@ DATA = Path(os.environ.get("ML4FG_DATA", a.HERE/"data"))
 
 
 class AnalysisTest(unittest.TestCase):
+    @unittest.skipUnless((DATA.parent/"observations"/"target_pose.csv").is_file(), "Requires appendix data")
+    def test_appendix_sources(self):
+        def archive(name):
+            with (DATA.parent/"observations"/(name+".csv")).open() as f:
+                return list(csv.DictReader(f))
+        poses = archive("target_pose")
+        self.assertEqual(len({(r["case"], r["sample_id"]) for r in poses}), 500)
+        self.assertEqual(sum(int(r["mirror"]) for r in poses), 74)
+        self.assertEqual(sum(int(r["near"]) for r in poses), 354)
+        self.assertEqual(sum(r["near"] == r["mirror"] == "0" for r in poses), 130)
+        clusters = archive("foldseek")
+        self.assertEqual([sum(int(r["clusters"]) for r in clusters if r["threshold"] == t)
+                          for t in ("0.5", "0.6", "0.8")], [275, 298, 303])
+        total = next(r for r in archive("completion") if r["case"] == "All")
+        self.assertEqual([int(total["completed_"+part]) for part in ("0_24","25_49","50_74","75_99")],
+                         [125, 125, 53, 0])
+        scores = archive("confidence")
+        self.assertEqual(sum(float(r["minimum_C"]) > float(r["minimum_B"]) for r in scores), 215)
+        self.assertEqual(min(float(r[k]) for r in scores for k in ("minimum_B","minimum_C")), 1.82)
+
     def test_ties_orientation_and_missing_class(self):
         self.assertEqual(a.aucs([(2, 1, 0)], [(1, 1, 1)]), (1, .5, 0))
         self.assertEqual(a.aucs([], [(1, 2, 0)]), (None, None, None))

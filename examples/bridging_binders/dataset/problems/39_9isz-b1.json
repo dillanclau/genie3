@@ -1,0 +1,94 @@
+{
+  "key": "39_9isz-b1",
+  "name": "9ISZ_A_vs_B-C",
+  "target_pdb_filepath": "../fnpbinderbench/fnpbench/targets/39_9isz-b1.pdb",
+  "target_fasta_filepath": "../fnpbinderbench/fnpbench/targets/39_9isz-b1_B.fasta",
+  "target_pdb_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/39_9isz-b1_B.pdb",
+    "../fnpbinderbench/fnpbench/targets/39_9isz-b1_C.pdb"
+  ],
+  "target_fasta_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/39_9isz-b1_B.fasta",
+    "../fnpbinderbench/fnpbench/targets/39_9isz-b1_C.fasta"
+  ],
+  "target_chain_and_residues": [
+    "B1-301",
+    "C1-76"
+  ],
+  "target_interface_residues": {
+    "hotspot": [
+      "B26",
+      "B28",
+      "B58",
+      "B120",
+      "C8",
+      "C76"
+    ],
+    "extended": [
+      "B25",
+      "B26",
+      "B27",
+      "B28",
+      "B29",
+      "B30",
+      "B50",
+      "B51",
+      "B52",
+      "B53",
+      "B55",
+      "B56",
+      "B57",
+      "B58",
+      "B60",
+      "B61",
+      "B62",
+      "B63",
+      "B64",
+      "B65",
+      "B66",
+      "B71",
+      "B72",
+      "B120",
+      "B121",
+      "B122",
+      "B123",
+      "B124",
+      "B125",
+      "B126",
+      "B127",
+      "B131",
+      "B212",
+      "C6",
+      "C7",
+      "C8",
+      "C42",
+      "C44",
+      "C47",
+      "C48",
+      "C49",
+      "C68",
+      "C69",
+      "C70",
+      "C72",
+      "C73",
+      "C74",
+      "C76"
+    ]
+  },
+  "binder_min_length": 301,
+  "binder_max_length": 301,
+  "tag": [
+    "FNPBench",
+    "seed42",
+    "cluster_sample"
+  ],
+  "pdb_id": "9ISZ",
+  "target_groups": {
+    "Clr4": [
+      "B"
+    ],
+    "ubiquitin": [
+      "C"
+    ]
+  }
+}

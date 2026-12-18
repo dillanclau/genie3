@@ -1,0 +1,15 @@
+experiment:
+  name: bridging_binders
+
+paths:
+  rootdir: examples/bridging_binders/output
+  dataset: examples/bridging_binders/dataset
+
+generation:
+  dataset:
+    source: target
+    selections: 39_9isz-b1,49_9gnq-b3,50_8z0t-b3,56_9gnq-b2,70_9o5s-b2
+    n_sample: 100
+  sampler:
+    sampler:
+      direction_scale: 0.0

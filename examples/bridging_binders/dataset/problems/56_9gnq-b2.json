@@ -1,0 +1,111 @@
+{
+  "key": "56_9gnq-b2",
+  "name": "9GNQ_A_vs_B-K",
+  "target_pdb_filepath": "../fnpbinderbench/fnpbench/targets/56_9gnq-b2.pdb",
+  "target_fasta_filepath": "../fnpbinderbench/fnpbench/targets/56_9gnq-b2_B.fasta",
+  "target_pdb_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/56_9gnq-b2_B.pdb",
+    "../fnpbinderbench/fnpbench/targets/56_9gnq-b2_K.pdb"
+  ],
+  "target_fasta_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/56_9gnq-b2_B.fasta",
+    "../fnpbinderbench/fnpbench/targets/56_9gnq-b2_K.fasta"
+  ],
+  "target_chain_and_residues": [
+    "B1-445",
+    "K1-408"
+  ],
+  "target_interface_residues": {
+    "hotspot": [
+      "B2",
+      "B255",
+      "B324",
+      "B327",
+      "B344",
+      "B347"
+    ],
+    "extended": [
+      "B1",
+      "B2",
+      "B45",
+      "B46",
+      "B128",
+      "B129",
+      "B130",
+      "B131",
+      "B162",
+      "B197",
+      "B239",
+      "B242",
+      "B243",
+      "B244",
+      "B245",
+      "B246",
+      "B247",
+      "B249",
+      "B251",
+      "B252",
+      "B254",
+      "B255",
+      "B256",
+      "B257",
+      "B258",
+      "B259",
+      "B260",
+      "B261",
+      "B312",
+      "B321",
+      "B322",
+      "B323",
+      "B324",
+      "B325",
+      "B327",
+      "B331",
+      "B335",
+      "B343",
+      "B344",
+      "B345",
+      "B346",
+      "B347",
+      "B348",
+      "B349",
+      "B350",
+      "B351",
+      "B355",
+      "K44",
+      "K235",
+      "K236",
+      "K237",
+      "K238",
+      "K239",
+      "K242",
+      "K243",
+      "K244",
+      "K248",
+      "K252",
+      "K255",
+      "K256",
+      "K259",
+      "K263",
+      "K314",
+      "K317",
+      "K321"
+    ]
+  },
+  "binder_min_length": 451,
+  "binder_max_length": 451,
+  "tag": [
+    "FNPBench",
+    "seed42",
+    "cluster_sample"
+  ],
+  "pdb_id": "9GNQ",
+  "target_groups": {
+    "beta_tubulin": [
+      "B"
+    ],
+    "kinesin_1": [
+      "K"
+    ]
+  }
+}

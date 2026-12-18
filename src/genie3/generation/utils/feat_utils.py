@@ -477,7 +477,7 @@ def create_np_features_from_target_config(
         binder_np_features = create_np_features_from_length(binder_length)
     elif "binder_framework" in info:  # Sample with framework
         binder_np_features = create_np_features_from_motif_config(
-            info["binder_framework"]
+            info["binder_framework"], prot_rep_mode
         )
     else:
         logging.error("Invalid binder specification")
@@ -492,6 +492,22 @@ def create_np_features_from_target_config(
 
     # Load target
     target_structure = parse_pdb(info["target_pdb_filepath"])
+    chain_names = [chain.name for chain in target_structure.chains]
+    groups = info.get("target_groups", {"target": chain_names})
+    if not isinstance(groups, dict) or not groups:
+        raise ValueError("target_groups must map target names to nonempty PDB chain lists")
+    group_by_chain = {}
+    for group_id, (name, chains) in enumerate(groups.items(), start=1):
+        if not isinstance(chains, list) or not chains:
+            raise ValueError(f"Expected a nonempty list of PDB chains for {name!r}")
+        for label in chains:
+            if label not in chain_names or label in group_by_chain:
+                raise ValueError(f"Unknown or repeated PDB chain {label!r} in {name!r}")
+            group_by_chain[label] = cond_group_offset + group_id
+    missing = set(chain_names) - group_by_chain.keys()
+    if missing:
+        raise ValueError(f"Missing PDB chains in target_groups: {sorted(missing)}")
+
     target_interface_residues_by_chain_id = OrderedDict()
     available_modes = list(info["target_interface_residues"].keys())
     if interface_mode not in info["target_interface_residues"]:
@@ -520,9 +536,7 @@ def create_np_features_from_target_config(
         target_residue_cond_interface_mask = np.array(
             [res.index in target_interface_residue_indices for res in chain.residues]
         )
-        target_residue_cond_group = (
-            np.ones_like(target_residue_cond_interface_mask) + cond_group_offset
-        )
+        target_residue_cond_group = np.full(len(chain.residues), group_by_chain[chain.name])
         target_residue_cond_atomize_mask = (
             np.zeros_like(target_residue_cond_interface_mask)
             if prot_rep_mode == ProteinRepresentationMode.Calpha.value

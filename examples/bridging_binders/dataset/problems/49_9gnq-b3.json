@@ -1,0 +1,75 @@
+{
+  "key": "49_9gnq-b3",
+  "name": "9GNQ_K_vs_B-A",
+  "target_pdb_filepath": "../fnpbinderbench/fnpbench/targets/49_9gnq-b3.pdb",
+  "target_fasta_filepath": "../fnpbinderbench/fnpbench/targets/49_9gnq-b3_B.fasta",
+  "target_pdb_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/49_9gnq-b3_B.pdb",
+    "../fnpbinderbench/fnpbench/targets/49_9gnq-b3_A.pdb"
+  ],
+  "target_fasta_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/49_9gnq-b3_B.fasta",
+    "../fnpbinderbench/fnpbench/targets/49_9gnq-b3_A.fasta"
+  ],
+  "target_chain_and_residues": [
+    "B1-445",
+    "A1-451"
+  ],
+  "target_interface_residues": {
+    "hotspot": [
+      "B262",
+      "B410",
+      "A108",
+      "A409",
+      "A412",
+      "A414"
+    ],
+    "extended": [
+      "B157",
+      "B261",
+      "B262",
+      "B406",
+      "B409",
+      "B410",
+      "B413",
+      "B414",
+      "B417",
+      "B420",
+      "B421",
+      "B424",
+      "A107",
+      "A108",
+      "A109",
+      "A112",
+      "A402",
+      "A406",
+      "A409",
+      "A410",
+      "A411",
+      "A412",
+      "A413",
+      "A414",
+      "A415",
+      "A416",
+      "A417",
+      "A419",
+      "A423"
+    ]
+  },
+  "binder_min_length": 408,
+  "binder_max_length": 408,
+  "tag": [
+    "FNPBench",
+    "seed42",
+    "cluster_sample"
+  ],
+  "pdb_id": "9GNQ",
+  "target_groups": {
+    "beta_tubulin": [
+      "B"
+    ],
+    "alpha_tubulin": [
+      "A"
+    ]
+  }
+}

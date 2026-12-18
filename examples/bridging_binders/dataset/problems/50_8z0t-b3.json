@@ -1,0 +1,123 @@
+{
+  "key": "50_8z0t-b3",
+  "name": "8Z0T_E_vs_A-D",
+  "target_pdb_filepath": "../fnpbinderbench/fnpbench/targets/50_8z0t-b3.pdb",
+  "target_fasta_filepath": "../fnpbinderbench/fnpbench/targets/50_8z0t-b3_A.fasta",
+  "target_pdb_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/50_8z0t-b3_A.pdb",
+    "../fnpbinderbench/fnpbench/targets/50_8z0t-b3_D.pdb"
+  ],
+  "target_fasta_filepath_by_chain": [
+    "../fnpbinderbench/fnpbench/targets/50_8z0t-b3_A.fasta",
+    "../fnpbinderbench/fnpbench/targets/50_8z0t-b3_D.fasta"
+  ],
+  "target_chain_and_residues": [
+    "A1-257",
+    "D1-353"
+  ],
+  "target_interface_residues": {
+    "hotspot": [
+      "A154",
+      "A156",
+      "D253",
+      "D299",
+      "D306",
+      "D308"
+    ],
+    "extended": [
+      "A141",
+      "A142",
+      "A144",
+      "A146",
+      "A149",
+      "A151",
+      "A154",
+      "A155",
+      "A156",
+      "A157",
+      "D35",
+      "D36",
+      "D37",
+      "D38",
+      "D39",
+      "D40",
+      "D41",
+      "D42",
+      "D43",
+      "D44",
+      "D45",
+      "D46",
+      "D48",
+      "D51",
+      "D53",
+      "D73",
+      "D75",
+      "D76",
+      "D98",
+      "D101",
+      "D102",
+      "D103",
+      "D105",
+      "D109",
+      "D123",
+      "D124",
+      "D125",
+      "D126",
+      "D127",
+      "D128",
+      "D129",
+      "D130",
+      "D193",
+      "D243",
+      "D244",
+      "D245",
+      "D246",
+      "D248",
+      "D249",
+      "D250",
+      "D251",
+      "D252",
+      "D253",
+      "D259",
+      "D261",
+      "D263",
+      "D265",
+      "D267",
+      "D268",
+      "D288",
+      "D289",
+      "D290",
+      "D291",
+      "D293",
+      "D294",
+      "D296",
+      "D297",
+      "D298",
+      "D299",
+      "D300",
+      "D301",
+      "D304",
+      "D306",
+      "D307",
+      "D308",
+      "D310",
+      "D339"
+    ]
+  },
+  "binder_min_length": 353,
+  "binder_max_length": 353,
+  "tag": [
+    "FNPBench",
+    "seed42",
+    "cluster_sample"
+  ],
+  "pdb_id": "8Z0T",
+  "target_groups": {
+    "Fc_epsilon_RI_alpha": [
+      "A"
+    ],
+    "IgE_Fc": [
+      "D"
+    ]
+  }
+}

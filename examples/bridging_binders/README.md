@@ -1,8 +1,10 @@
 # Bridging-binder evaluation
 
 For the five-case study, start with the [experiment guide and CPU analysis](analysis/README.md).
-It covers generated geometry, matched refolds, interface confidence and the coverage comparison.
-The commands below describe the original evaluation workflow. The retrospective analysis uses saved tables.
+It covers generated dual contact, target geometry, matched refolds, structural consistency and interface confidence for the 500 generated Genie 3 designs and 303 verified refolds, with Proteina-Complexa as a fixed-pose generation baseline.
+The commands below describe the evaluation workflow. The report analysis uses saved observations and does not require rerunning inference.
+
+The generation and evaluation configurations are [experiment.yaml](experiment.yaml) and [evaluate.yaml](evaluate.yaml), respectively, in `examples/bridging_binders/`.
 
 This example adds a named filter to `genie3 evaluate --reduce`. One result represents one inverse-folded binder sequence in one full multimer prediction. A result succeeds when **rank 001** has a validated chain assignment, verified target-specific template conditioning, complex Cα scRMSD ≤ 2.5 Å, genuine binder pTM ≥ 0.8, and minimum binder–target PAE ≤ 1.5 Å for **every** target. The filter uses values at the precision saved by ColabFold. Its success count is a count of sequences.
 
@@ -13,13 +15,13 @@ Run these commands from the Genie3 checkout in the Genie3 environment. The bench
 ```sh
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 python examples/bridging_binders/prepare.py
-genie3 evaluate -c ../bridging_binders_genie3/evaluation/evaluate.yaml
-genie3 evaluate -c ../bridging_binders_genie3/evaluation/evaluate.yaml --reduce
+genie3 evaluate -c examples/bridging_binders/evaluate.yaml
+genie3 evaluate -c examples/bridging_binders/evaluate.yaml --reduce
 ```
 
 The adapter writes evaluation metadata to `../bridging_binders_genie3/evaluation/dataset`, a mapping report to `evaluation/mappings.json`, and links in `evaluation/run/<problem>/pdbs` to the existing generated backbones. Re-running preparation checks all inputs again. The map stage writes private normalized PDBs. Reduction retains those references under each problem's `evaluation_pdbs/`. To divide the map across N jobs, use the same config and `--num-shards N --shard-id I` for every I from zero through N−1, then reduce once.
 
-The sample configuration resolves to one device, ProteinMPNN in `all` mode, one sequence per backbone, binder A redesigned, other chains fixed, temperature 0.1, and the complete target sequences appended in canonical order. Prediction uses the subprocess template backend with `single_sequence`, `--calc-extra-ptm`, five AF2-multimer-v3 models, up to 20 recycles, and the stock multimer ranking (0.8 ipTM + 0.2 pTM). Each receipt records the resolved ColabFold settings, including seed, model order and recycle stopping tolerance. Novelty searching is off.
+The evaluation configuration resolves to one device, ProteinMPNN in `all` mode, one sequence per backbone, binder A redesigned, other chains fixed, temperature 0.1, and the complete target sequences appended in canonical order. Prediction uses the subprocess template backend with `single_sequence`, `--calc-extra-ptm`, five AF2-multimer-v3 models, up to 20 recycles, and the stock multimer ranking (0.8 ipTM + 0.2 pTM). Each receipt records the resolved ColabFold settings, including seed, model order and recycle stopping tolerance. Novelty searching is off.
 
 ## Benchmark mapping report
 
@@ -70,7 +72,7 @@ Paths below are relative to `evaluation/run/<problem>/`.
 | `per_target[*].pair_scrmsd` | One joint Cα fit for the binder and that target from the same full-complex prediction. |
 | `per_target[*].target_aligned_binder_rmsd` | Fit only the predicted target Cα atoms to the generated target, apply that transform to the predicted binder, and measure its Cα RMSD. Fewer than three noncollinear matches in either target gives JSON null and an alignment reason. |
 | `predicted_contacts` (JSON object) | For each unordered canonical pair, count distinct inter-chain residue pairs with a predicted heavy-atom distance ≤ 5.0 Å, distinct residues on each side, and the minimum heavy-atom distance in Å. Keys give first/second chain order. All-atom prediction contacts are diagnostic. Generated Cα-only contacts are excluded. |
-| `bridging_hotspot_coverage` | Fraction of specified target hotspots hitting a binder heavy atom within 5.0 Å, using the validated target assignment. Empty hotspot lists yield 1.0. Coverage and contacts do not enter bridging success. |
+| `bridging_hotspot_coverage` | Fraction of specified target hotspots hitting a binder heavy atom within 5.0 Å, using the validated target assignment. Empty hotspot lists yield 1.0. Coverage and contacts do not enter bridging success. The hotspot coverage diagnostic is retained for compatibility with the evaluation workflow but is not analyzed in the final report. |
 
 The implementation supports variable target counts up to the upstream per-chain pTM alphabet limit (one binder plus up to 25 targets). It requires complete predicted query sequences and continuous per-chain PAE spans. This adapter requires source full-sequence residue numbering with no insertion codes. For unresolved targets it checks the generated identities and internal gap pattern against the template. ColabFold reuses template features for copies with identical sequences. If distinct copies cannot be verified individually, the bridging result is unevaluable. Verified unique target sequences can be reordered in the prediction.
 
@@ -79,7 +81,7 @@ The implementation supports variable target counts up to the upstream per-chain 
 With the prepared dataset and merged raw files in their original problem directory, run only the reducer.
 
 ```sh
-genie3 evaluate -c ../bridging_binders_genie3/evaluation/evaluate.yaml --reduce
+genie3 evaluate -c examples/bridging_binders/evaluate.yaml --reduce
 ```
 
 Set `paths.rootdir` in a copy of the config to an existing raw evaluation root when necessary. It must have per-problem `pdbs/`, `structures/input.fasta` and the organized sample directories. Include `evaluation_pdbs/` when map-time chain IDs or numbering differ from the originals. The reducer can also merge completed map shards. A v0-only `results/eval.done` triggers a bridging-only upgrade that preserves the old tables, success files and clusters. The independent `bridging_success/v1.done` marker is published after successful reduction. Existing completed bridging results are cached. To compare a corrected raw input or a new metadata version, use a fresh results root with links to the raw input directories. A partially populated preexisting results directory is preserved and reported.
@@ -117,4 +119,4 @@ PY
 
 CPU regressions run with `python -m unittest discover -s tests -v`. They exercise the actual CLI reduction with synthetic files, the subprocess hooks with mocked prediction, and the Foldseek command/export contract with a test double. The real GPU model, HHsearch and Foldseek binaries require a provisioned inference environment.
 
-Local verification passed all 29 CPU tests and both configuration validations. A repeat preparation produced identical SHA-256 digests for all 500 original backbones, the five original problem definitions, the generation config, and the 15 source template/FASTA files checked. The single-backbone smoke input is prepared. Live inference and binary Foldseek clustering were not run on this host.
+During the original local verification, all 29 CPU tests and both configuration validations passed. A repeat preparation produced identical SHA-256 digests for all 500 original backbones, the five original problem definitions, the generation config, and the 15 source template/FASTA files checked. The single-backbone smoke input is prepared. Live inference and binary Foldseek clustering were not run on this host.

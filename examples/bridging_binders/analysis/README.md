@@ -118,4 +118,35 @@ All generated designs are retained in the primary analysis, including those with
 
 ### Report figures
 
-- **Figure 1:** Target conditioning distance maps
+- **Figure 1:** Target conditioning distance maps and experimental workflow for case 49.
+- **Figure 2:** Generated dual-contact rates and matched contact rates before and after refolding.
+- **Figure 3:** Distributions of binder pTM, complex scRMSD, and the larger of the two per-target minimum PAE values.
+- **Figure 4:** Generated and refolded structures for case 39, sample 17, using archived PyMOL views.
+- **Figure 5:** Relative target displacement and geometry warnings across the five benchmark problems.
+
+## Results
+
+| Metric | Result |
+|---|---:|
+| Generated Genie 3 bridges at 8 Å | 449/500 |
+| Generated Proteina-Complexa bridges at 8 Å | 500/500 |
+| Genie 3 designs with geometry warnings | 370/500 |
+| Completed Genie 3 refolds | 303/500 |
+| Initial bridges among completed refolds | 267/303 |
+| Bridges after refolding | 69/303 |
+| Initial bridges retaining dual contact | 68/267 |
+| Designs passing binder pTM threshold | 93/303 |
+| Designs passing the full bridging filter | 0/303 |
+
+Of the 267 initial bridges with completed refolds, 199 lost at least one qualifying interface. One additional design gained dual contact after refolding.
+
+Removing inter-target conditioning allowed Genie 3 to explore different target arrangements, but this modification alone was insufficient to produce reliable bridging binders.
+
+## Experimental limitations
+
+- Only 303 of the 500 Genie 3 designs completed evaluation.
+- Proteina-Complexa was evaluated for generated contacts but not refolding performance.
+- No shared-group Genie 3 control cohort was generated, so the baseline comparison does not isolate the effect of the conditioning modification.
+- Two benchmark problems share the same source PDB structure.
+- The evaluation cannot independently distinguish failures in structure generation, sequence design, and refolding.
+- Interface-specific structural alignment using iAlign and reward-guided sampling remain future work.
